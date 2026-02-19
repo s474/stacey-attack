@@ -1,0 +1,211 @@
+<!doctype html> 
+<html lang="en"> 
+<head> 
+	<meta charset="UTF-8" />
+	<title>Stacey Attack</title>
+	<script type="text/javascript" src="js/phaser.js"></script>
+    <style type="text/css">
+        body {
+            margin: 0;
+        }
+    </style>
+</head>
+<body>
+
+<script type="text/javascript">
+
+var game = new Phaser.Game(800, 600, Phaser.AUTO, '', { preload: preload, create: create, update: update });
+var fx;
+var timer = 0;
+var total = 0;
+
+var bullets;
+var bulletTime = 0;
+var explosions;
+var firingTimer = 0;
+
+var score = 0;
+var scoreString = '';
+var scoreText;
+
+function preload() {
+	//game.load.image("background", "assets/bg2.png");
+	game.load.image('stacey1', 'assets/stacey1.png');
+	game.load.spritesheet('car', 'assets/car-sprite-trans-50.png', 120, 50);
+	game.load.audio('sfx', 'assets/fx3.ogg');
+    game.load.image('bullet', 'assets/bullet.png');
+    game.load.spritesheet('kaboom', 'assets/explode.png', 128, 128);	
+}
+
+function create() {
+	
+	//game.background = game.add.tileSprite(0,0, game.world.width, game.world.height, 'background');	
+	game.physics.startSystem(Phaser.Physics.ARCADE);
+	
+    // BULLETS
+    bullets = game.add.group();
+    bullets.enableBody = true;
+    bullets.physicsBodyType = Phaser.Physics.ARCADE;
+    bullets.createMultiple(30, 'bullet');
+    bullets.setAll('anchor.x', 0.5);
+    bullets.setAll('anchor.y', 1);
+    bullets.setAll('outOfBoundsKill', true);
+    bullets.setAll('checkWorldBounds', true);	
+	
+	// CAR
+	car = game.add.sprite(120, game.world.height - 150, 'car');
+	game.physics.arcade.enable(car);
+	car.body.bounce.y = 0.2;
+	car.body.gravity.y = 300;
+	car.body.collideWorldBounds = true;
+	
+    // EXPLOSIONS
+    explosions = game.add.group();
+    explosions.createMultiple(30, 'kaboom');
+    explosions.forEach(setupExplosion, this);		
+	
+	// STACEYS
+    staceys = game.add.group();
+    staceys.enableBody = true;
+
+    // SCORE
+    scoreString = 'Score : ';
+    scoreText = game.add.text(10, 10, scoreString + score, { font: '34px Arial', fill: '#fff' });	
+	
+	// SOUND FX
+	fx = game.add.audio('sfx');
+    fx.allowMultiple = true;
+	fx.addMarker('blip', 0, 0.2);
+	fx.addMarker('juuustice', 0.21, 1.2);
+	fx.addMarker('boom', 1.44, 5.0);
+		
+	// CONTROLS	
+	cursors = game.input.keyboard.createCursorKeys();
+	fireButton = game.input.keyboard.addKey(Phaser.Keyboard.SPACEBAR);
+}
+
+
+function update() {
+	var keyPressed = false;
+
+    if (total < 200 && game.time.now > timer)
+    {
+        releaseStacey();
+    }
+	
+	if (cursors.up.isDown)
+	{
+		//  UP
+		car.body.velocity.y = -150;		
+		car.frame = 1;
+		keyPressed = true;
+	}
+	
+	if (cursors.down.isDown)
+	{
+		//  DOWN
+		car.body.velocity.y = +170;		
+		car.frame = 3;
+		keyPressed = true;		
+	}
+	
+	if 	(cursors.left.isDown)
+	{
+		//  LEFT
+		car.body.velocity.x = -150;
+		keyPressed = true;				
+	}
+	
+	if (cursors.right.isDown)
+	{
+		//  RIGHT
+		car.body.velocity.x = 150;		
+		keyPressed = true;		
+	}
+	
+	if (!keyPressed){
+		//  Stand still
+		//car.animations.stop();		
+		car.frame = 0;		
+	}
+	
+	//  Firing?
+	if (fireButton.isDown)
+	{
+		fireBullet();
+	}
+	
+	//game.physics.arcade.collide(car, staceys);
+	//game.physics.arcade.overlap(staceys, car, staceyHit, null, this);
+	game.physics.arcade.collide(staceys, car, carKill);
+    game.physics.arcade.overlap(bullets, staceys, staceyKill, null, this);	
+}
+
+function releaseStacey() {
+			
+    var stacey1 = staceys.create(800, game.world.randomY, 'stacey1');
+	//stacey1.angle = game.rnd.angle();
+    game.add.tween(stacey1).to({ x: -100 }, 10000, Phaser.Easing.Linear.None, true);	
+	
+    total++;
+    timer = game.time.now + 800;
+}
+
+function carKill(car, stacey1) {
+    car.kill();
+	fx.play('juuustice');
+}
+
+function staceyKill(bullet, stacey1) {
+	bullet.kill();
+    stacey1.kill();
+
+    var explosion = explosions.getFirstExists(false);
+    explosion.reset(stacey1.body.x, stacey1.body.y);
+    explosion.play('kaboom', 30, false, true);	
+	fx.play('boom', 0, 1, false, true);
+			
+    score += 1;
+    scoreText.text = scoreString + score;	
+}
+
+function fireBullet () {
+
+    //  To avoid them being allowed to fire too fast we set a time limit
+    if (game.time.now > bulletTime)
+    {
+        //  Grab the first bullet we can from the pool
+        bullet = bullets.getFirstExists(false);
+
+		console.log(bullet);
+
+        if (bullet)
+        {
+            //  And fire it
+			fx.play('blip');
+            bullet.reset(car.x + 110, car.y +28);
+            bullet.body.velocity.x = +400;
+            bulletTime = game.time.now + 200;
+        }
+    }
+
+}
+
+function resetBullet (bullet) {
+
+    //  Called if the bullet goes out of the screen
+    bullet.kill();
+
+}
+
+function setupExplosion (explosion) {
+
+    explosion.anchor.x = 0.5;
+    explosion.anchor.y = 0.5;
+    explosion.animations.add('kaboom');
+
+}
+</script>
+
+</body>
+</html>
